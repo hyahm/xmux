@@ -395,16 +395,25 @@ func (ws *WebSocketSecurity) ValidateMessageSize(size int64) error {
 	return nil
 }
 
+// SecureUpgradeWebSocket 在校验 Origin 与鉴权头后升级 websocket 连接，
+// 并将配置中的 MaxMessageSize 限制应用到返回的连接上（读取路径会强制校验）。
 func SecureUpgradeWebSocket(w http.ResponseWriter, r *http.Request, wsConfig *WebSocketSecurityConfig) (*BaseWs, error) {
 	wsSecurity := NewWebSocketSecurity(wsConfig)
-	
+
 	if err := wsSecurity.CheckUpgrade(w, r); err != nil {
 		w.WriteHeader(http.StatusForbidden)
 		w.Write([]byte(err.Error()))
 		return nil, err
 	}
-	
-	return UpgradeWebSocket(w, r)
+
+	ws, err := UpgradeWebSocket(w, r)
+	if err != nil {
+		return nil, err
+	}
+	if wsSecurity.config != nil && wsSecurity.config.MaxMessageSize > 0 {
+		ws.SetMaxMessageSize(wsSecurity.config.MaxMessageSize)
+	}
+	return ws, nil
 }
 
 func SanitizeJSON(input []byte) ([]byte, error) {
